@@ -1,0 +1,9 @@
+apiVersion: v2
+name: dvinyl
+version: 4.0.1
+# renovate: image=ghcr.io/kyonew/dvinyl
+appVersion: "4.0.1"
+dependencies:
+  - name: common
+    repository: https://fireball1725.github.io/firelabs-helm-common/
+    version: 5.0.3
