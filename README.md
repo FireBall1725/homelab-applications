@@ -149,6 +149,7 @@ between namespaces; that isn't what the layout is for.
 | [Sportarr](apps/app-media/sportarr/) | Sports event PVR |
 | [Tautulli](apps/app-media/tautulli/) | Plex analytics |
 | [Audiobookshelf](apps/app-media/audiobookshelf/) | Audiobook & podcast server |
+| [DVinyl](apps/app-media/dvinyl/) | Physical media collection manager |
 | [LazyLibrarian](apps/app-media/lazylibrarian/) | Book library management |
 | [Kometa](apps/app-kometa/kometa/) | Plex metadata & collections |
 
