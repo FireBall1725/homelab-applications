@@ -30,6 +30,11 @@ env:
       secretKeyRef:
         name: dvinyl
         key: SESSION_SECRET
+  DISCOGS_TOKEN:
+    valueFrom:
+      secretKeyRef:
+        name: dvinyl
+        key: DISCOGS_TOKEN
   # Until the first account exists, whoever reaches the setup page becomes admin.
   SETUP_TOKEN:
     valueFrom:
