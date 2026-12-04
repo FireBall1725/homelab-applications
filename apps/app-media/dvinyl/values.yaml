@@ -35,6 +35,11 @@ env:
       secretKeyRef:
         name: dvinyl
         key: DISCOGS_TOKEN
+  BGG_API_KEY:
+    valueFrom:
+      secretKeyRef:
+        name: dvinyl
+        key: BGG_API_KEY
   # Until the first account exists, whoever reaches the setup page becomes admin.
   SETUP_TOKEN:
     valueFrom:
