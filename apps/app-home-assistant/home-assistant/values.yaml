@@ -1,6 +1,6 @@
 home-assistant:
   image:
-    tag: 2026.11.3
+    tag: 2026.12.2
 
   persistence:
     enabled: true
