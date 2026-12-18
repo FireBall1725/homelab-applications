@@ -1,0 +1,24 @@
+apiVersion: v2
+name: tradingagents
+description: TradingAgents, a terminal research agent for finance, served in the browser through ttyd.
+type: application
+version: 0.1.0
+# Tracks the TradingAgents release whose binary the init container downloads. Keep in
+# sync with the version and checksums in values.yaml.
+appVersion: "1.0.3"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/TauricResearch/TradingAgents
+sources:
+  - https://github.com/TauricResearch/TradingAgents
+maintainers:
+  - name: fireball1725
+    url: https://github.com/fireball1725
+keywords:
+  - trading
+  - research
+  - llm
+  - web-terminal
+dependencies:
+  - name: common
+    version: 5.0.3
+    repository: https://fireball1725.github.io/firelabs-helm-common/
