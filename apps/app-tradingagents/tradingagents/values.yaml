@@ -1,0 +1,200 @@
+# TradingAgents (github.com/TauricResearch/TradingAgents, Apache-2.0)
+#
+# Upstream is a terminal app: one Bun-compiled executable with an Ink TUI, no server and
+# no Dockerfile. This chart serves that TUI in the browser with ttyd.
+#   init container  downloads the release binary, checks it against the pinned SHA-256
+#   main container  tsl0922/ttyd running `tradingagents`, behind basic auth
+# No image is built, so there is nothing to push to the registry.
+#
+# Model: the local Ollama on the M1 Max, through the app-ai `ollama` Service and its
+# OpenAI-compatible API. No Tauric key, so market data comes from Yahoo Finance only.
+
+global:
+  fullnameOverride: tradingagents
+
+image:
+  repository: docker.io/tsl0922/ttyd
+  # renovate: image=docker.io/tsl0922/ttyd
+  tag: "1.7.7"
+  pullPolicy: IfNotPresent
+
+controller:
+  replicas: 1
+  strategy: Recreate
+
+# The app-ai namespace has a Service called `ollama`; this one has none, but keep
+# service links off so no *_PORT variables land in an Ollama-adjacent client.
+enableServiceLinks: false
+
+command:
+  - ttyd
+args:
+  - --writable
+  - --port
+  - "7681"
+  - --terminal-type
+  - xterm-256color
+  - --max-clients
+  - "2"
+  - --credential
+  - $(TTYD_CREDENTIAL)
+  - /opt/tradingagents/tradingagents
+
+env:
+  TZ: America/Toronto
+  HOME: /data
+  TRADINGAGENTS_HOME: /data
+  # Ollama's OpenAI-compatible API. The model name is the server's own.
+  TRADINGAGENTS_BASE_URL: http://ollama.app-ai.svc.cluster.local:11434/v1
+  TRADINGAGENTS_MODEL: qwen3.8:27b
+  # No Tauric account, so there is nothing to sync, and nothing may self-update the
+  # binary the init container pinned.
+  TRADINGAGENTS_SYNC: "off"
+  TRADINGAGENTS_NO_UPDATE_CHECK: "1"
+  # user:password for the browser prompt, sealed in templates/sealed-secret-auth.yaml.
+  # The plain value is in the Keychain as homelab/tradingagents-ttyd.
+  TTYD_CREDENTIAL:
+    valueFrom:
+      secretKeyRef:
+        name: tradingagents-auth
+        key: TTYD_CREDENTIAL
+
+# Upgrade: change TA_VERSION and paste the two linux lines of the release's SHA256SUMS
+# into the env below (Chart.yaml appVersion follows).
+initContainers:
+  install:
+    name: install
+    # renovate: image=docker.io/curlimages/curl
+    image: docker.io/curlimages/curl:8.11.1
+    command:
+      - sh
+      - -ec
+      - |
+        case "$(uname -m)" in
+          x86_64)         arch=x64 ;;
+          aarch64|arm64)  arch=arm64 ;;
+          *) echo "unsupported arch $(uname -m)"; exit 1 ;;
+        esac
+        want=$(printenv "SHA256_LINUX_$(echo $arch | tr a-z A-Z | tr - _)")
+        dest=/opt/tradingagents/tradingagents
+        if [ -x "$dest" ] && echo "$want  $dest" | sha256sum -c - >/dev/null 2>&1; then
+          echo "binary already in place"
+        else
+          curl -fsSL -o "$dest.tmp" \
+            "https://github.com/TauricResearch/TradingAgents/releases/download/v${TA_VERSION}/tradingagents-linux-${arch}"
+          echo "$want  $dest.tmp" | sha256sum -c -
+          chmod 0755 "$dest.tmp"
+          mv "$dest.tmp" "$dest"
+        fi
+        # config.json is only seeded; /model and /reasoning changes made in the app stay.
+        if [ ! -s /data/config.json ]; then
+          cat > /data/config.json <<'JSON'
+        {
+          "providers": {
+            "openai-compatible": {
+              "baseURL": "http://ollama.app-ai.svc.cluster.local:11434/v1",
+              "contextWindow": 65536
+            }
+          },
+          "limits": { "question": { "time": "30m" } }
+        }
+        JSON
+        fi
+    env:
+      - name: TA_VERSION
+        value: "1.0.3"
+      - name: SHA256_LINUX_X64
+        value: 51f4dce0aeebd43141ee471a74e9c09455935de0243920fdf068583076937ae5
+      - name: SHA256_LINUX_ARM64
+        value: 7bd15cbc59f3b0972cdbe3af0e954232fa2dfa13754dab8034df16b0553b5db6
+    securityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+    volumeMounts:
+      - name: bin
+        mountPath: /opt/tradingagents
+      - name: data
+        mountPath: /data
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  main:
+    enabled: true
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        primary: true
+        port: 7681
+
+# LAN-only class, plus basic auth from ttyd itself.
+ingress:
+  main:
+    enabled: true
+    ingressClassName: internal
+    hosts:
+      - host: tradingagents.k8s.firekatt.ca
+        paths:
+          - path: /
+            pathType: Prefix
+
+probes:
+  liveness:
+    enabled: true
+    custom: true
+    spec:
+      tcpSocket:
+        port: 7681
+      initialDelaySeconds: 10
+      periodSeconds: 30
+  readiness:
+    enabled: true
+    custom: true
+    spec:
+      tcpSocket:
+        port: 7681
+      initialDelaySeconds: 5
+      periodSeconds: 10
+  startup:
+    enabled: false
+
+# data: config.json, sessions, memory and saved research. Small text, 2Gi is plenty.
+# Not backup-labelled: sessions are disposable and the config is seeded.
+persistence:
+  data:
+    enabled: true
+    type: pvc
+    mountPath: /data
+    accessMode: ReadWriteOnce
+    storageClass: longhorn
+    size: 2Gi
+  bin:
+    enabled: true
+    type: emptyDir
+    mountPath: /opt/tradingagents
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 192Mi
+  limits:
+    memory: 768Mi
