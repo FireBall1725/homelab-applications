@@ -1,0 +1,39 @@
+# Runner scale set for github.com/FireBall1725/fireball1725-ca, the website.
+# Workflows use `runs-on: fireball1725-ca` (the release name is the label).
+# A personal account has no shared runners, so each repo needs its own scale set.
+# Auth is a GitHub App; secret `arc-fireball1725-ca` comes from templates/sealed-secret.yaml.
+gha-runner-scale-set:
+  githubConfigUrl: https://github.com/FireBall1725/fireball1725-ca
+  githubConfigSecret: arc-fireball1725-ca
+
+  # Its only job runs a Minecraft client to export a mod's guide. One at a time; the rest wait in GitHub's queue.
+  minRunners: 0
+  maxRunners: 1
+
+  # Argo CD can't run Helm `lookup`, so say where the controller is.
+  controllerServiceAccount:
+    namespace: app-arc-systems
+    name: arc-controller
+
+  template:
+    spec:
+      # amd64 only: that is where the export was tested, and the arm64 node is a Pi.
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      # The 4 GB vwk VMs and the Pi can't take job pods; use the big amd64 workers.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [talos-wk-01, talos-wk-02, talos-wk-03, talos-wk-04]
+      containers:
+        - name: runner
+          image: ghcr.io/actions/actions-runner:latest
+          command: ["/home/runner/run.sh"]
+          # A test export ran out of memory at 4 GB with Gradle's defaults, and fit once Gradle built one thing at a time.
+          resources:
+            requests: { cpu: "2", memory: 4Gi }
+            limits: { memory: 8Gi }
