@@ -36,5 +36,7 @@ gha-runner-scale-set:
           image: ghcr.io/actions/actions-runner:latest
           command: ["/home/runner/run.sh"]
           resources:
-            requests: { cpu: "1", memory: 2Gi }
-            limits: { memory: 6Gi }
+            # A Minecraft client test run peaks near 6 cores and 5 GiB. Asking for 4 cores keeps the scheduler
+            # from stacking two on one 8-core worker, which made runs 50% slower and lost a pod.
+            requests: { cpu: "4", memory: 5Gi }
+            limits: { memory: 7Gi }
